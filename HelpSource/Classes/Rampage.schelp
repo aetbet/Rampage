@@ -1,0 +1,194 @@
+TITLE:: Rampage
+summary:: Function generator
+categories::  UGens>Generators>Deterministic
+
+DESCRIPTION::
+Befaco Rampage for SuperCollider, ported from the VCV Rack version (https://github.com/VCVRack/Befaco).
+
+Copyright © 2019-2021 VCV (https://vcvrack.com/) and contributors.
+
+The Rampage UGen consists of two parts: a generator and a logic/mixer.
+The generator has four outputs: [0] Main, [1] Rising Gate, [2] Falling Gate, [3] End of Cycle short pulse (EOC).
+The logic/mixer has three outputs: [0] Minimum, [1] Maximum, [2] B > A Gate.
+
+The multichannel is possible for all parameters. See the example below.
+
+note::
+Due to the different amplitude conventions between VCV Rack and SuperCollider, the audio output may not sound identical even with the same parameter values.
+If trying to recreate a patch from VCV Rack in SuperCollider (or vice versa), some adjustment may be necessary in some cases.::
+
+Please refer to the original documentation for details: https://www.befaco.org/rampage-2/
+
+CLASSMETHODS::
+
+METHOD:: ar
+
+ARGUMENT:: in
+The signal to be processed.
+
+ARGUMENT:: trig
+Starts the internal function generator. Uses a Schmitt trigger with hysteresis for noise-immune edge detection. Thresholds: High = 0.8, Low = 0.04. (Trigger fires when input rises above 0.8, resets when it falls below 0.04).
+
+ARGUMENT:: rise
+The rise time in seconds.
+
+ARGUMENT:: fall
+The fall time in seconds.
+
+note::
+In practice, the effective minimum time is 0.1ms and no limit for the maximum. Consider the EOC output is 1ms pulse.::
+
+ARGUMENT:: shape
+Changes the generator's response. -1 = Exp/Log, 0 = Linear, 1 = Log/Exp.
+
+ARGUMENT:: cycle
+Switches between two modes. 0 = One shot, 1 = Cycle, (Threshold: 0.5).
+
+
+METHOD:: mix
+
+ARGUMENT:: inA
+The signal A.
+
+ARGUMENT:: inB
+The signal B.
+
+ARGUMENT:: bal
+The crossfader for the levels of signals from channels A and B before they are mixed. 0 = Only A, 0.5 = Equal mix, 1 = Only B.
+
+
+EXAMPLES::
+
+code::
+// The complete Rampage module
+(
+{
+	var rpgA = Rampage.ar(trig: Impulse.kr(0), cycle: 1);
+	var rpgB = Rampage.ar(trig: rpgA[3], rise: 0.01, fall: 0.01);
+	var rpgM = Rampage.mix(inA: rpgA[0], inB: rpgB[0]);
+	rpgA ++ rpgB ++ rpgM;
+}.plot(1)
+)
+
+
+// ASR envelope
+(
+{
+	var rpg = Rampage.ar(in: LFPulse.ar(0.25), rise: 1.0, fall: 1.0);
+	SinOsc.ar(200 + (rpg[0] * 600))!2 * 0.2;
+}.play
+)
+
+
+// Try this for the exact time setting
+(
+{
+    var rpg = Rampage.ar(in: LFPulse.ar(0.25, mul: 2), rise: 0.5, fall: 0.5);
+    SinOsc.ar(200 + (rpg[0] * 300))!2 * 0.2;
+}.play
+)
+
+
+// Soft sync VCO
+// With an attenuverter (Make Noise MATHS)
+(
+{
+	var sw = ToggleFF.kr(MouseButton.kr(0, 1));
+	var att = SinOsc.ar(0.25);
+	var sig = SinOsc.ar(250, mul: 0.5);
+	Rampage.ar(in: sig, rise: 0.001, fall: 0.001, cycle: sw)[0] * 0.2 * att;
+}.scope
+)
+
+
+// Gated VCO, high frequency
+// With scaling and offsetting (Make Noise MATHS)
+(
+{
+	var gate = MouseButton.kr(0, 1);
+    var freq = MouseY.kr(0.001, 0.0001);
+    Rampage.ar(trig: gate, rise: freq, fall: freq, cycle: gate)[0]!2 * 0.4 - 0.2;
+}.play
+)
+
+
+// Seven days rising
+{ Rampage.ar(trig: Impulse.kr(0), rise: 604800)[0] }.plot(10)
+
+
+// When a one of parameters is set with the multichannel, the output would change accordingly
+{ Rampage.ar(in: [SinOsc.ar(100), LFTri.ar(210)], rise: 0.001, fall: 0.001)[0] * 0.2 }.scope
+
+
+// To get all the channels at once, use ".flat"
+{ Rampage.ar(in: [SinOsc.ar(100), LFTri.ar(210)], rise: 0.001, fall: 0.001).flat * 0.2 }.scope
+
+
+// Check the structure. Should show [4, 2] - 4 output types, each with 2 channels
+Rampage.ar(in: [SinOsc.ar(100), LFTri.ar(210)], rise: 0.001, fall: 0.001).shape
+
+
+// Complex multichannel handling
+(
+{
+    var gen = Rampage.ar(in: [SinOsc.ar(100), LFTri.ar(210)], rise: [0.01, 0.001], fall: 0.001);
+    Rampage.mix(inA: gen[0][1], inB: [gen[3][0], gen[0][0]], bal: [MouseX.kr(0, 1), 0.5])[0] * 0.2;
+}.scope
+)
+
+
+// Get the maximum from four signals with attenuation
+// ("OR out" of Make Noise MATHS)
+(
+{
+	var mix1 = Rampage.mix(inA: SinOsc.ar(2.5), inB: LFTri.ar(5).abs, bal: SinOsc.ar(5).range(0.3, 0.7));
+	var mix2 = Rampage.mix(inA: LFPulse.ar(5), inB: LFSaw.ar(4)) * SinOsc.ar(1).unipolar;
+	mix1[1].max(mix2[1]);
+}.plot(2)
+)
+
+
+// Ping pong LFO
+// With mirroring (Make Noise MATHS)
+(
+{
+	var trig, rpgA, rpgB, rpgM;
+	trig = Impulse.kr(0);
+	trig = LocalIn.ar(1, trig);
+	rpgA = Rampage.ar(trig: trig, shape: -1);
+	rpgB = Rampage.ar(trig: rpgA[3], rise: 0.5, fall: 0.5, shape: 1);
+	LocalOut.ar(rpgB[3]);
+	rpgM = Rampage.mix(inA: rpgA[0], inB: rpgB[0]);
+	[rpgA[0], rpgB[0], rpgM[1], rpgM[1].neg + 1];
+}.plot(5)
+)
+
+
+// Burst generator
+(
+{
+	var trig, gate, rpgA, rpgB;
+	trig = MouseButton.kr(0, 1);
+	gate = LocalIn.ar(1);
+	rpgA = Rampage.ar(trig: gate, rise: 0.0001, fall: 0.075, cycle: gate);
+	rpgB = Rampage.ar(trig: trig, rise: 0.0001, fall: 1.5);
+	LocalOut.ar(rpgB[2]);
+	Rampage.mix(inA: rpgA[0], inB: rpgB[0])[2]!2 * 0.2;
+}.play
+)
+
+
+// "Ultra nasty" DISTORTION
+
+b = Buffer.read(s, Platform.resourceDir +/+ "sounds/a11wlk01.wav");
+
+(
+{
+	var sig = PlayBuf.ar(1, b, BufRateScale.kr(b), loop: 1);
+	Rampage.ar(in: sig, rise: 0.05, fall: 0.05)[1]!2 * 0.2;
+}.play
+)
+
+b.free;
+
+::
