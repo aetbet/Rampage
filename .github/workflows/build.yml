@@ -7,7 +7,7 @@ on:
     tags:
       - 'v*'
 
-jobs: 
+jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -18,13 +18,13 @@ jobs:
 
           - name: 'Windows-x64'
             os: windows-latest
-            
+
           - name: 'Linux-x64'
             os: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses:  actions/checkout@v6
+        uses: actions/checkout@v6
 
       - name: Install 7Zip (Windows)
         if: matrix.os == 'windows-latest'
@@ -44,10 +44,10 @@ jobs:
         working-directory: ${{ github.workspace }}/build
         run: cmake .. -DCMAKE_BUILD_TYPE='Release' -DSC_PATH=${{ github.workspace }}/supercollider
 
-      - name:  Configure CMake (Windows)
+      - name: Configure CMake (Windows)
         if: matrix.os == 'windows-latest'
-        shell:  pwsh
-        working-directory:  ${{ github.workspace }}\build
+        shell: pwsh
+        working-directory: ${{ github.workspace }}\build
         run: cmake .. -DCMAKE_BUILD_TYPE='Release' -DSC_PATH=${{ github.workspace }}\supercollider
 
 
@@ -55,7 +55,7 @@ jobs:
         if: matrix.os != 'windows-latest'
         working-directory: ${{ github.workspace }}/build
         shell: bash
-        run: cmake --build .  --config "Release" --target install
+        run: cmake --build . --config "Release" --target install
 
       - name: Build (Windows)
         working-directory: ${{ github.workspace }}\build
@@ -74,7 +74,7 @@ jobs:
         if: matrix.os == 'windows-latest'
         shell: pwsh
         working-directory: ${{ github.workspace }}\build
-        run:  Compress-7Zip "Rampage" -ArchiveFileName "Rampage-${{ matrix.name }}.zip" -Format Zip -PreserveDirectoryRoot
+        run: Compress-7Zip "Rampage" -ArchiveFileName "Rampage-${{ matrix.name }}.zip" -Format Zip -PreserveDirectoryRoot
 
 
       - name: Check if release exists
